@@ -112,6 +112,26 @@ create table daily_health
 create index daily_health_user_id_create_time_index
     on daily_health (user_id, create_time);
 
+create table daily_calendar_note
+(
+    id          bigint auto_increment comment '主键id'
+        primary key,
+    user_id     bigint       not null comment '用户id',
+    note_date   date         not null comment '笔记日期',
+    mood_emoji  varchar(16)  null comment '心情表情',
+    note        varchar(200) null comment '今日一言',
+    tasks_json  text         null comment '任务列表 JSON',
+    create_time datetime     null comment '创建时间',
+    create_by   bigint       null comment '创建人',
+    update_time datetime     null comment '修改时间',
+    update_by   bigint       null comment '更新人',
+    constraint uk_daily_calendar_note_user_date unique (user_id, note_date)
+)
+    comment '日历日笔记表';
+
+create index idx_daily_calendar_note_user_date
+    on daily_calendar_note (user_id, note_date);
+
 create table daily_knowledge
 (
     id          bigint auto_increment comment '主键id'

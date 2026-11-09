@@ -1,8 +1,6 @@
 package com.goalias.schedule;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.json.JSONArray;
-import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import com.goalias.chat.service.ISseService;
 import com.goalias.chat.enums.PromptTemplateEnum;
@@ -12,13 +10,12 @@ import com.goalias.common.core.utils.DateUtils;
 import com.goalias.common.notification.core.MailTemplate;
 import com.goalias.common.redis.constant.CacheNames;
 import com.goalias.common.redis.service.RedisService;
-import com.goalias.common.satoken.utils.LoginHelper;
 import com.goalias.system.constant.UApiConstants;
 import com.goalias.system.domain.DailyHealth;
 import com.goalias.system.domain.DailyKnowledge;
 import com.goalias.system.domain.bo.DailyHealthBo;
 import com.goalias.system.domain.vo.AiRecommend;
-import com.goalias.system.domain.vo.HomeInfoVo;
+import com.goalias.system.domain.vo.uapi.HomeInfoVo;
 import com.goalias.system.domain.vo.SysUserVo;
 import com.goalias.system.mapper.DailyKnowledgeMapper;
 import com.goalias.system.service.IDailyHealthService;
@@ -33,16 +30,12 @@ import org.springframework.core.io.ResourceLoader;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 /**
  * 应用启动Runner
@@ -79,7 +72,7 @@ public class HomeInfoSchedule {
      */
     @Scheduled(cron = "0 0 8,12,16,20 * * ? ")
     public void syncToDatabase() {
-        log.info("开始更新首页信息新闻热榜与一言...");
+        log.info("开始更新首页信息新闻热榜...");
         Map<String, HomeInfoVo.HotBoard> newsMap = new HashMap<>();
         //6积分
         for (String newsType : UApiConstants.newsTypes) {
@@ -90,10 +83,7 @@ public class HomeInfoSchedule {
                 newsMap.put(newsType, hotBoard);
             }
         }
-        //0
-        String saying = uApiService.saying();
         redisService.hmSet(CacheNames.HOME_INFO_NEWS, newsMap);
-        redisService.set(CacheNames.HOME_INFO_QUOTE, saying);
         log.info("更新首页信息成功...");
     }
 

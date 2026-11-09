@@ -1,8 +1,7 @@
-package com.goalias.system.domain.vo;
+package com.goalias.system.domain.vo.uapi;
 
-import lombok.AllArgsConstructor;
+import com.goalias.system.domain.vo.AiRecommend;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 import java.util.List;
 

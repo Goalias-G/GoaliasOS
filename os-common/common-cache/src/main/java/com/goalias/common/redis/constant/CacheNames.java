@@ -61,4 +61,9 @@ public interface CacheNames {
     String HOME_INFO_QUOTE = "home_info:quote";
     String HOME_INFO_AI_RECOMMEND = "home_info:recommend";
 
+    /**
+     * 节假日万年历按月缓存前缀，完整 key = 前缀 + YYYY-MM
+     */
+    String HOLIDAY_CALENDAR_MONTH = "holiday_calendar:month:";
+
 }
