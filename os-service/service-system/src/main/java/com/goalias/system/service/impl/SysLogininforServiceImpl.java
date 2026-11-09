@@ -13,11 +13,9 @@ import com.goalias.system.domain.bo.SysLogininforBo;
 import com.goalias.system.domain.SysLogininfor;
 import com.goalias.system.mapper.SysLogininforMapper;
 import com.goalias.system.service.ISysLogininforService;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import com.goalias.common.core.utils.MapstructUtils;
-import com.goalias.common.core.utils.ServletUtils;
 import com.goalias.common.core.utils.StringUtils;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
@@ -49,9 +47,8 @@ public class SysLogininforServiceImpl implements ISysLogininforService {
     @EventListener
     @Override
     public void recordLogininfor(LogininforEvent logininforEvent) {
-        HttpServletRequest request = logininforEvent.getRequest();
-        final UserAgent userAgent = UserAgentUtil.parse(request.getHeader("User-Agent"));
-        final String ip = ServletUtils.getClientIP(request);
+        final String ip = StringUtils.blankToDefault(logininforEvent.getClientIp(), "unknown");
+        final UserAgent userAgent = UserAgentUtil.parse(StringUtils.blankToDefault(logininforEvent.getUserAgent(), ""));
 
         String address = IpUtils.getCityInfo(ip);
         StringBuilder s = new StringBuilder();
@@ -88,7 +85,7 @@ public class SysLogininforServiceImpl implements ISysLogininforService {
         if (msg == null) {
             msg = "";
         }
-        return "[" + msg.toString() + "]";
+        return "[" + msg + "]";
     }
 
     @Override

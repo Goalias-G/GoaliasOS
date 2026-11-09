@@ -117,11 +117,13 @@ public class SysRegisterService {
      * @return
      */
     private void recordLogininfor(String username, String status, String message) {
+        // 必须在异步监听前同步取出 IP / UA，避免 request 被回收后读到代理或串请求地址
         LogininforEvent logininforEvent = new LogininforEvent();
         logininforEvent.setUsername(username);
         logininforEvent.setStatus(status);
         logininforEvent.setMessage(message);
-        logininforEvent.setRequest(ServletUtils.getRequest());
+        logininforEvent.setClientIp(ServletUtils.getClientIP());
+        logininforEvent.setUserAgent(ServletUtils.getRequest().getHeader("User-Agent"));
         SpringUtils.context().publishEvent(logininforEvent);
     }
 

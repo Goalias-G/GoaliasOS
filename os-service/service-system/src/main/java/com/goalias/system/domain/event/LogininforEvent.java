@@ -1,6 +1,5 @@
 package com.goalias.system.domain.event;
 
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.Data;
 
 import java.io.Serial;
@@ -8,10 +7,12 @@ import java.io.Serializable;
 
 /**
  * 登录事件
+ * <p>
+ * 不要携带 {@code HttpServletRequest}：异步监听时 Tomcat 可能已回收 request，
+ * 继续读 header 会出现空值、串请求或落到内网/代理地址。
  *
  * @author Goalias
  */
-
 @Data
 public class LogininforEvent implements Serializable {
 
@@ -34,9 +35,14 @@ public class LogininforEvent implements Serializable {
     private String message;
 
     /**
-     * 请求体
+     * 客户端真实 IP（发布事件前同步解析）
      */
-    private HttpServletRequest request;
+    private String clientIp;
+
+    /**
+     * User-Agent（发布事件前同步读取）
+     */
+    private String userAgent;
 
     /**
      * 其他参数

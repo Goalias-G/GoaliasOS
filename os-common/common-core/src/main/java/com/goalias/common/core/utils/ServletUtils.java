@@ -3,6 +3,7 @@ package com.goalias.common.core.utils;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.extra.servlet.JakartaServletUtil;
 import com.goalias.common.core.constant.HttpStatus;
+import com.goalias.common.core.utils.ip.IpUtils;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -167,7 +168,14 @@ public class ServletUtils extends JakartaServletUtil{
     }
 
     public static String getClientIP() {
-        return getClientIP(getRequest());
+        return IpUtils.getClientIP(getRequest());
+    }
+
+    /**
+     * 覆盖 Hutool 默认实现：优先 CF-Connecting-IP / X-Real-IP，避免 XFF 链被污染。
+     */
+    public static String getClientIP(HttpServletRequest request, String... otherHeaderNames) {
+        return IpUtils.getClientIP(request);
     }
 
     /**
