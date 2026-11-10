@@ -12,4 +12,6 @@ public @interface OsTool {
     String name() default "";
 
     String description() default "";
+
+    boolean enable() default true;
 }

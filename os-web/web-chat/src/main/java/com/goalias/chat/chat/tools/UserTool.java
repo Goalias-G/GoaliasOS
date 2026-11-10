@@ -21,7 +21,7 @@ public class UserTool implements OsToolProvider {
 
     private final ApplicationEventPublisher eventPublisher;
 
-    @OsTool(name = "get_user_info", description = "获取用户的信息，不传参数则是当前登录用户")
+    @OsTool(name = "get_user_info", description = "获取用户的信息，不传参数则是当前登录用户", enable = false)
     public SysUserVo getUserInfo(@OsToolParam(name = "userId", description = "用户ID") Long userId) {
         Long ttlUserId = TtlTokenContext.getCurrentUserId();
         log.info("getUserInfo 执行 userId: {}", userId);

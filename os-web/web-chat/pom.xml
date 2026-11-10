@@ -27,6 +27,12 @@
             <artifactId>service-knowledge</artifactId>
         </dependency>
 
+        <!-- 外部 MCP Client（Streamable HTTP），接入 Agent Function Calling -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-mcp</artifactId>
+        </dependency>
+
     </dependencies>
 
 </project>

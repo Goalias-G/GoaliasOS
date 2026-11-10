@@ -56,3 +56,4 @@ docs/        项目文档
 - 注释说明业务意图、规则或边界，不复述代码；中文文本使用 UTF-8，新增文件无 BOM。
 - 改动前先检查相关子模块、实体、接口与 SQL，避免重复造轮子；保留用户已有无关改动。
 - 至少运行受影响模块的 Maven 编译/测试；跨模块、依赖或启动配置变动时运行根目录 `mvn clean package -DskipTests`。
+- 禁止修改sql/goaliasos-sql.sql,sql变更要追加修改sql脚本。

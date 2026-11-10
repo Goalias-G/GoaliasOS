@@ -93,6 +93,27 @@ create table chat_usage_token
     comment '用户token使用详情' collate = utf8mb4_general_ci
                                 row_format = DYNAMIC;
 
+create table daily_calendar_note
+(
+    id          bigint auto_increment comment '主键id'
+        primary key,
+    user_id     bigint       not null comment '用户id',
+    note_date   date         not null comment '笔记日期',
+    mood_emoji  varchar(16)  null comment '心情表情',
+    note        varchar(200) null comment '今日一言',
+    tasks_json  text         null comment '任务列表 JSON',
+    create_time datetime     null comment '创建时间',
+    create_by   bigint       null comment '创建人',
+    update_time datetime     null comment '修改时间',
+    update_by   bigint       null comment '更新人',
+    constraint uk_daily_calendar_note_user_date
+        unique (user_id, note_date)
+)
+    comment '日历日笔记表';
+
+create index idx_daily_calendar_note_user_date
+    on daily_calendar_note (user_id, note_date);
+
 create table daily_health
 (
     id          bigint auto_increment comment '主键id'
@@ -111,26 +132,6 @@ create table daily_health
 
 create index daily_health_user_id_create_time_index
     on daily_health (user_id, create_time);
-
-create table daily_calendar_note
-(
-    id          bigint auto_increment comment '主键id'
-        primary key,
-    user_id     bigint       not null comment '用户id',
-    note_date   date         not null comment '笔记日期',
-    mood_emoji  varchar(16)  null comment '心情表情',
-    note        varchar(200) null comment '今日一言',
-    tasks_json  text         null comment '任务列表 JSON',
-    create_time datetime     null comment '创建时间',
-    create_by   bigint       null comment '创建人',
-    update_time datetime     null comment '修改时间',
-    update_by   bigint       null comment '更新人',
-    constraint uk_daily_calendar_note_user_date unique (user_id, note_date)
-)
-    comment '日历日笔记表';
-
-create index idx_daily_calendar_note_user_date
-    on daily_calendar_note (user_id, note_date);
 
 create table daily_knowledge
 (
@@ -278,6 +279,66 @@ create table life_record
 )
     comment '生活记录信息详情表';
 
+create table mcp_client_server
+(
+    id                 bigint auto_increment comment '主键'
+        primary key,
+    server_name        varchar(64)                           not null comment 'Server 展示名',
+    server_code        varchar(32)                           not null comment '唯一短码（工具名前缀）',
+    endpoint_url       varchar(512)                          not null comment 'Streamable HTTP POST 地址',
+    transport_type     varchar(32) default 'http_streamable' not null comment '传输类型（仅支持 http_streamable）',
+    api_key            varchar(512)                          null comment '可选密钥（Authorization Bearer）',
+    headers_json       varchar(2000)                         null comment '可选自定义 Header（JSON 对象）',
+    status             char        default '0'               null comment '状态（0-停用 1-启用）',
+    connect_timeout_ms int         default 10000             null comment '连接超时（毫秒）',
+    request_timeout_ms int         default 30000             null comment '请求超时（毫秒）',
+    last_sync_time     datetime                              null comment '最近工具同步时间',
+    last_error         varchar(1000)                         null comment '最近错误信息',
+    del_flag           char        default '0'               null comment '删除标志（0-存在 1-删除）',
+    create_by          bigint                                null comment '创建者',
+    create_time        datetime                              null comment '创建时间',
+    update_by          bigint                                null comment '更新者',
+    update_time        datetime                              null comment '更新时间',
+    remark             varchar(500)                          null comment '备注',
+    constraint uk_mcp_client_server_code
+        unique (server_code)
+)
+    comment '外部 MCP Client Server 配置' collate = utf8mb4_general_ci
+                                          row_format = DYNAMIC;
+
+create index idx_mcp_client_server_status
+    on mcp_client_server (status);
+
+create table mcp_client_tool
+(
+    id               bigint auto_increment comment '主键'
+        primary key,
+    server_id        bigint           not null comment '所属 Server ID',
+    remote_tool_name varchar(128)     not null comment 'MCP 原始工具名',
+    exposed_name     varchar(160)     not null comment '暴露给模型的工具名（含前缀）',
+    description      varchar(1000)    null comment '工具描述',
+    input_schema     mediumtext       null comment '输入 JSON Schema 原文',
+    status           char default '1' null comment '状态（0-停用 1-启用）',
+    del_flag         char default '0' null comment '删除标志（0-存在 1-删除）',
+    create_by        bigint           null comment '创建者',
+    create_time      datetime         null comment '创建时间',
+    update_by        bigint           null comment '更新者',
+    update_time      datetime         null comment '更新时间',
+    remark           varchar(500)     null comment '备注',
+    constraint uk_mcp_client_tool_exposed
+        unique (exposed_name),
+    constraint uk_mcp_client_tool_remote
+        unique (server_id, remote_tool_name)
+)
+    comment '外部 MCP Client 工具缓存' collate = utf8mb4_general_ci
+                                       row_format = DYNAMIC;
+
+create index idx_mcp_client_tool_server
+    on mcp_client_tool (server_id);
+
+create index idx_mcp_client_tool_status
+    on mcp_client_tool (status);
+
 create table prompt_template
 (
     id               bigint auto_increment comment '主键'
@@ -299,17 +360,15 @@ create table sys_config
 (
     config_id    bigint auto_increment comment '参数主键'
         primary key,
-    tenant_id    varchar(20)  default '000000' null comment '租户编号',
-    config_name  varchar(100) default ''       null comment '参数名称',
-    config_key   varchar(100) default ''       null comment '参数键名',
-    config_value varchar(500) default ''       null comment '参数键值',
-    config_type  char         default 'N'      null comment '系统内置（Y是 N否）',
-    create_dept  bigint                        null comment '创建部门',
-    create_by    bigint                        null comment '创建者',
-    create_time  datetime                      null comment '创建时间',
-    update_by    bigint                        null comment '更新者',
-    update_time  datetime                      null comment '更新时间',
-    remark       varchar(500)                  null comment '备注'
+    config_name  varchar(100) default ''  null comment '参数名称',
+    config_key   varchar(100) default ''  null comment '参数键名',
+    config_value varchar(500) default ''  null comment '参数键值',
+    config_type  char         default 'N' null comment '系统内置（Y是 N否）',
+    create_by    bigint                   null comment '创建者',
+    create_time  datetime                 null comment '创建时间',
+    update_by    bigint                   null comment '更新者',
+    update_time  datetime                 null comment '更新时间',
+    remark       varchar(500)             null comment '备注'
 )
     comment '参数配置表' collate = utf8mb4_general_ci
                          row_format = DYNAMIC;
