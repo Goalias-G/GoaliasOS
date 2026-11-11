@@ -36,4 +36,11 @@ public class McpServerProperties {
      * 服务端版本
      */
     private String serverVersion = "1.0.0";
+
+    /**
+     * GET SSE 保活间隔（秒）。legacy Streamable HTTP 客户端会打开 GET SSE；
+     * 空闲过久会被 Undertow/反代掐断。默认 30 秒发送一次 keep-alive。
+     * 设为 0 或负数关闭保活。
+     */
+    private int keepAliveIntervalSeconds = 30;
 }

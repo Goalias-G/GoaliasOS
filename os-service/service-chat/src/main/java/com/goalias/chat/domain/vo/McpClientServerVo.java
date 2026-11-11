@@ -30,6 +30,11 @@ public class McpClientServerVo implements Serializable {
 
     private String transportType;
 
+    /**
+     * MCP 协议版本：auto / 2025-11-25 / 2026-07-28
+     */
+    private String protocolVersion;
+
     @Sensitive(strategy = SensitiveStrategy.SKY)
     private String apiKey;
 

@@ -49,6 +49,11 @@ public class McpClientServer extends BaseEntity {
     private String transportType;
 
     /**
+     * MCP 协议版本：auto / 2025-11-25 / 2026-07-28
+     */
+    private String protocolVersion;
+
+    /**
      * 可选密钥（Authorization Bearer）
      */
     private String apiKey;

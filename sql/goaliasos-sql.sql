@@ -287,6 +287,7 @@ create table mcp_client_server
     server_code        varchar(32)                           not null comment '唯一短码（工具名前缀）',
     endpoint_url       varchar(512)                          not null comment 'Streamable HTTP POST 地址',
     transport_type     varchar(32) default 'http_streamable' not null comment '传输类型（仅支持 http_streamable）',
+    protocol_version   varchar(32) default '2025-11-25'      not null comment 'MCP协议版本（auto/2025-11-25/2026-07-28）',
     api_key            varchar(512)                          null comment '可选密钥（Authorization Bearer）',
     headers_json       varchar(2000)                         null comment '可选自定义 Header（JSON 对象）',
     status             char        default '0'               null comment '状态（0-停用 1-启用）',

@@ -53,6 +53,7 @@ public class DailyKnowledgeServiceImpl extends ServiceImpl<DailyKnowledgeMapper,
         lqw.ge(bo.getStartTime() != null, DailyKnowledge::getCreateTime, bo.getStartTime());
         lqw.le(bo.getEndTime() != null, DailyKnowledge::getCreateTime, bo.getEndTime());
         lqw.like(bo.getContent() != null && !bo.getContent().isEmpty(), DailyKnowledge::getContent, bo.getContent());
+        lqw.orderByDesc(DailyKnowledge::getCreateTime);
         return lqw;
     }
 

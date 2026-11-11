@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.util.List;
 
 /**
@@ -40,15 +41,20 @@ public class McpServerConfiguration {
      * Streamable HTTP 传输提供者（本身即一个 Servlet）。
      * 显式注入 Jackson 2 版 McpJsonMapper：默认实现位于 mcp-json-jackson3（已被排除），
      * 其 Jackson 3 依赖与 Spring Boot 管理的 Jackson 2 同包名冲突。
+     * keepAliveInterval 用于维持客户端打开的 GET SSE，降低空闲断流概率。
      */
     @Bean
     public HttpServletStreamableServerTransportProvider mcpTransportProvider(McpServerProperties properties,
                                                                              ObjectMapper objectMapper) {
         validateApiKey(properties);
-        return HttpServletStreamableServerTransportProvider.builder()
+        var builder = HttpServletStreamableServerTransportProvider.builder()
                 .mcpEndpoint(properties.getEndpoint())
-                .jsonMapper(new Jackson2McpJsonMapper(objectMapper))
-                .build();
+                .jsonMapper(new Jackson2McpJsonMapper(objectMapper));
+        if (properties.getKeepAliveIntervalSeconds() > 0) {
+            builder.keepAliveInterval(Duration.ofSeconds(properties.getKeepAliveIntervalSeconds()));
+            log.info("[MCP] SSE keep-alive 间隔 {}s", properties.getKeepAliveIntervalSeconds());
+        }
+        return builder.build();
     }
 
     /**

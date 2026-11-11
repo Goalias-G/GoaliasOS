@@ -46,6 +46,8 @@ public class McpClientFactory {
         int requestTimeout = server.getRequestTimeoutMs() == null
             ? McpClientConstants.DEFAULT_REQUEST_TIMEOUT_MS
             : server.getRequestTimeoutMs();
+        String protocolVersion = StrUtil.blankToDefault(
+            server.getProtocolVersion(), McpClientConstants.DEFAULT_PROTOCOL_VERSION);
 
         Map<String, String> headers = buildHeaders(server);
         McpTransport transport = StreamableHttpMcpTransport.builder()
@@ -57,15 +59,32 @@ public class McpClientFactory {
             .build();
 
         String key = StrUtil.blankToDefault(server.getServerCode(), "mcp-" + server.getId());
-        return DefaultMcpClient.builder()
+        DefaultMcpClient.Builder builder = DefaultMcpClient.builder()
             .key(key)
             .clientName("GoaliasOS")
             .clientVersion("1.0.0")
             .transport(transport)
-            .initializationTimeout(Duration.ofMillis(connectTimeout))
             .toolExecutionTimeout(Duration.ofMillis(requestTimeout))
             .cacheToolList(true)
-            .build();
+            .autoHealthCheck(false);
+
+        if (McpClientConstants.PROTOCOL_AUTO.equalsIgnoreCase(protocolVersion)) {
+            // auto：短探测 + 总超时覆盖「探测 + 回退 initialize」
+            int initializationTimeout = Math.max(
+                connectTimeout,
+                McpClientConstants.PROTOCOL_DETECTION_TIMEOUT_MS + connectTimeout);
+            builder.protocolDetectionTimeout(Duration.ofMillis(McpClientConstants.PROTOCOL_DETECTION_TIMEOUT_MS))
+                .initializationTimeout(Duration.ofMillis(initializationTimeout));
+            log.info("[MCP Client] serverCode={} protocol=auto detectionTimeout={}ms initTimeout={}ms",
+                key, McpClientConstants.PROTOCOL_DETECTION_TIMEOUT_MS, initializationTimeout);
+        } else {
+            // 显式协议：跳过探测，握手稳定且快
+            builder.protocolVersion(protocolVersion)
+                .initializationTimeout(Duration.ofMillis(connectTimeout));
+            log.info("[MCP Client] serverCode={} protocol={}", key, protocolVersion);
+        }
+
+        return builder.build();
     }
 
     private Map<String, String> buildHeaders(McpClientServer server) {

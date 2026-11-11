@@ -95,11 +95,15 @@ public class McpClientServerServiceImpl implements IMcpClientServerService {
     public Boolean updateByBo(McpClientServerBo bo) {
         McpClientServer exist = requireServer(bo.getId());
         McpClientServer entity = MapstructUtils.convert(bo, McpClientServer.class);
-        if (entity.getApiKey() != null && entity.getApiKey().contains("*")) {
-            entity.setApiKey(exist.getApiKey());
-        }
         if (StrUtil.isBlank(entity.getTransportType())) {
             entity.setTransportType(McpClientConstants.TRANSPORT_HTTP_STREAMABLE);
+        }
+        if (StrUtil.isBlank(entity.getProtocolVersion())) {
+            entity.setProtocolVersion(StrUtil.blankToDefault(
+                exist.getProtocolVersion(), McpClientConstants.DEFAULT_PROTOCOL_VERSION));
+        }
+        if (entity.getApiKey() != null && entity.getApiKey().contains("*")) {
+            entity.setApiKey(exist.getApiKey());
         }
         validateBeforeSave(entity, false);
         return baseMapper.updateById(entity) > 0;
@@ -223,6 +227,9 @@ public class McpClientServerServiceImpl implements IMcpClientServerService {
         if (StrUtil.isBlank(entity.getTransportType())) {
             entity.setTransportType(McpClientConstants.TRANSPORT_HTTP_STREAMABLE);
         }
+        if (StrUtil.isBlank(entity.getProtocolVersion())) {
+            entity.setProtocolVersion(McpClientConstants.DEFAULT_PROTOCOL_VERSION);
+        }
         if (StrUtil.isBlank(entity.getStatus())) {
             entity.setStatus(McpClientConstants.STATUS_DISABLED);
         }
@@ -237,6 +244,14 @@ public class McpClientServerServiceImpl implements IMcpClientServerService {
     private void validateBeforeSave(McpClientServer entity, boolean creating) {
         if (!McpClientConstants.TRANSPORT_HTTP_STREAMABLE.equals(entity.getTransportType())) {
             throw new ServiceException("仅支持 http_streamable 类型的 MCP Server");
+        }
+        if (StrUtil.isBlank(entity.getProtocolVersion())) {
+            entity.setProtocolVersion(McpClientConstants.DEFAULT_PROTOCOL_VERSION);
+        }
+        if (!McpClientConstants.PROTOCOL_AUTO.equals(entity.getProtocolVersion())
+            && !McpClientConstants.PROTOCOL_2025_11_25.equals(entity.getProtocolVersion())
+            && !McpClientConstants.PROTOCOL_2026_07_28.equals(entity.getProtocolVersion())) {
+            throw new ServiceException("protocolVersion 仅支持 auto、2025-11-25、2026-07-28");
         }
         if (StrUtil.isBlank(entity.getEndpointUrl())
             || !(entity.getEndpointUrl().startsWith("http://") || entity.getEndpointUrl().startsWith("https://"))) {

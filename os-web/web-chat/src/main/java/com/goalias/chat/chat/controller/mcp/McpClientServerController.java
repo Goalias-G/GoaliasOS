@@ -152,6 +152,7 @@ public class McpClientServerController extends BaseController {
             || !ObjectUtil.equal(before.getApiKey(), after.getApiKey())
             || !ObjectUtil.equal(before.getHeadersJson(), after.getHeadersJson())
             || !ObjectUtil.equal(before.getServerCode(), after.getServerCode())
+            || !ObjectUtil.equal(before.getProtocolVersion(), after.getProtocolVersion())
             || !ObjectUtil.equal(before.getConnectTimeoutMs(), after.getConnectTimeoutMs())
             || !ObjectUtil.equal(before.getRequestTimeoutMs(), after.getRequestTimeoutMs());
 

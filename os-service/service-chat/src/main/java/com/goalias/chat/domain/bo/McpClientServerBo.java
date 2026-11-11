@@ -46,6 +46,13 @@ public class McpClientServerBo extends BaseEntity {
      */
     private String transportType;
 
+    /**
+     * MCP 协议版本：auto / 2025-11-25 / 2026-07-28，默认 2025-11-25
+     */
+    @Pattern(regexp = "^(auto|2025-11-25|2026-07-28)$",
+        message = "protocolVersion 仅支持 auto、2025-11-25、2026-07-28")
+    private String protocolVersion;
+
     @Size(max = 512, message = "apiKey 长度不能超过512")
     private String apiKey;
 
