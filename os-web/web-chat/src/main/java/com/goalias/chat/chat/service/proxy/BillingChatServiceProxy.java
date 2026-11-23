@@ -3,6 +3,7 @@ package com.goalias.chat.chat.service.proxy;
 import cn.hutool.json.JSONObject;
 import com.goalias.chat.chat.service.IChatCostService;
 import com.goalias.chat.chat.service.IChatService;
+import com.goalias.chat.chat.support.ClientSseEmitter;
 import com.goalias.common.chat.entity.chat.Message;
 import com.goalias.common.chat.request.ChatRequest;
 import lombok.RequiredArgsConstructor;
@@ -70,9 +71,10 @@ public class BillingChatServiceProxy implements IChatService {
     }
 
     /**
-     * 增强的SseEmitter，自动处理AI回复的保存和计费
+     * 增强的SseEmitter，自动处理AI回复的保存和计费。
+     * 实现 {@link ClientSseEmitter}，使重试回调仍绑定到客户端原始 emitter。
      */
-    private static class BillingSseEmitter extends SseEmitter {
+    private static class BillingSseEmitter extends SseEmitter implements ClientSseEmitter {
         private final SseEmitter delegate;
         private final ChatRequest chatRequest;
         private final IChatCostService chatCostService;
@@ -84,6 +86,13 @@ public class BillingChatServiceProxy implements IChatService {
             this.delegate = delegate;
             this.chatRequest = chatRequest;
             this.chatCostService = chatCostService;
+        }
+
+        @Override
+        public SseEmitter getClientEmitter() {
+            return delegate instanceof ClientSseEmitter client
+                    ? client.getClientEmitter()
+                    : delegate;
         }
 
         @Override
