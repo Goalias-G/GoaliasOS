@@ -48,7 +48,6 @@ public class DailyHealthServiceImpl extends ServiceImpl<DailyHealthMapper, Daily
 
     @Override
     public List<DailyHealth> queryList(DailyHealthBo bo) {
-        bo.setUserId(LoginHelper.getUserId());
         LambdaQueryWrapper<DailyHealth> lqw = buildQueryWrapper(bo);
         lqw.orderByDesc(DailyHealth::getCreateTime);
         return baseMapper.selectList(lqw);
