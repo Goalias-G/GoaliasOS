@@ -50,6 +50,15 @@ public interface IChatSessionService {
     Boolean updateArchiveStatus(Long id, Integer archiveStatus);
 
     /**
+     * 更新当前用户会话所属分组（groupId 为空表示移出分组）
+     *
+     * @param id 会话 ID
+     * @param groupId 分组 ID，可为 null
+     * @return 是否成功
+     */
+    Boolean updateGroupId(Long id, Long groupId);
+
+    /**
      * 校验并批量删除会话管理信息
      */
     Boolean deleteWithValidByIds(Collection<Long> ids, Boolean isValid);

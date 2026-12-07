@@ -53,8 +53,6 @@ public class ChatModelServiceImpl implements IChatModelService {
     @Override
     public TableDataInfo<ChatModel> queryPageList(ChatModelBo bo, PageQuery pageQuery) {
         LambdaQueryWrapper<ChatModel> lqw = buildQueryWrapper(bo);
-        lqw.orderByDesc(ChatModel::getPriority);
-        lqw.orderByDesc(ChatModel::getCreateTime);
         Page<ChatModel> result = baseMapper.selectPage(pageQuery.build(), lqw);
 
         Map<String, Object> inputTokenMap = redisService.hmGet(CacheNames.CHAT_TOKEN_INPUT);
@@ -82,6 +80,8 @@ public class ChatModelServiceImpl implements IChatModelService {
         lqw.like(StringUtils.isNotBlank(bo.getModelName()), ChatModel::getModelName, bo.getModelName());
         lqw.eq(StringUtils.isNotBlank(bo.getModelType()), ChatModel::getModelType, bo.getModelType());
         lqw.eq(StringUtils.isNotBlank(bo.getModelShow()), ChatModel::getModelShow, bo.getModelShow());
+        lqw.orderByDesc(ChatModel::getPriority);
+        lqw.orderByDesc(ChatModel::getCreateTime);
         return lqw;
     }
 

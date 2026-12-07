@@ -49,13 +49,13 @@ public class ChatSessionVo implements Serializable {
     private String createTime;
 
     /**
-     * 会话id
-     */
-    private String conversationId;
-
-    /**
      * 归档状态（0：正常，1：已归档）
      */
     private Integer archiveStatus;
+
+    /**
+     * 会话分组id（为空表示未分组）
+     */
+    private Long groupId;
 
 }

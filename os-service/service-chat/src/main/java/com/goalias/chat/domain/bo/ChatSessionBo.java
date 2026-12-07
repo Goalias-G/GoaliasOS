@@ -40,14 +40,15 @@ public class ChatSessionBo extends BaseEntity {
      * 备注
      */
     private String remark;
-    /**
-     * 会话id
-     */
-    private String conversationId;
 
     /**
      * 归档状态（0：正常，1：已归档）
      */
     private Integer archiveStatus;
+
+    /**
+     * 会话分组id（为空表示未分组）
+     */
+    private Long groupId;
 
 }

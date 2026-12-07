@@ -75,7 +75,6 @@ create table chat_session
     update_by       bigint            null comment '更新者',
     update_time     datetime          null comment '更新时间',
     remark          varchar(500)      null comment '备注',
-    conversation_id varchar(32)       null comment '会话ID',
     archive_status  tinyint default 0 not null comment '归档状态（0：正常，1：已归档）'
 )
     comment '会话管理' collate = utf8mb4_general_ci
@@ -317,7 +316,7 @@ create table mcp_client_tool
     server_id        bigint           not null comment '所属 Server ID',
     remote_tool_name varchar(128)     not null comment 'MCP 原始工具名',
     exposed_name     varchar(160)     not null comment '暴露给模型的工具名（含前缀）',
-    description      varchar(1000)    null comment '工具描述',
+    description      varchar(2000)    null comment '工具描述',
     input_schema     mediumtext       null comment '输入 JSON Schema 原文',
     status           char default '1' null comment '状态（0-停用 1-启用）',
     del_flag         char default '0' null comment '删除标志（0-存在 1-删除）',

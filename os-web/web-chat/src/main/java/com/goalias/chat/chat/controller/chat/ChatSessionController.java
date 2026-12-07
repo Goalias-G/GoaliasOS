@@ -102,6 +102,16 @@ public class ChatSessionController extends BaseController {
     }
 
     /**
+     * 将会话移至指定分组；groupId 为空或省略表示未分组。
+     */
+    @PutMapping("/{id}/group")
+    public R<Void> moveGroup(@NotNull(message = "主键不能为空") @PathVariable Long id,
+                             @RequestBody(required = false) ChatSessionBo bo) {
+        Long groupId = bo == null ? null : bo.getGroupId();
+        return toAjax(chatSessionService.updateGroupId(id, groupId));
+    }
+
+    /**
      * 查询当前登录用户的 AI 用户画像（Redis Hash，只读）。
      */
     @GetMapping("/user-context")
