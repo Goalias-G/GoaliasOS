@@ -90,9 +90,9 @@ public class SseServiceImpl implements ISseService {
             // 设置对话角色
             chatRequest.setRole(Message.Role.USER.getName());
 
-            // 设置会话id
-            if (chatRequest.getSessionId() == null) {
-                ChatSessionBo chatSessionBo = new ChatSessionBo();
+            // 设置/更新会话
+            ChatSessionBo chatSessionBo = new ChatSessionBo();
+            if (Objects.isNull(chatRequest.getSessionId())) {
                 chatSessionBo.setUserId(chatCostService.getUserId());
                 chatSessionBo.setSessionTitle(getFirst10Characters(chatRequest.getPrompt()));
                 chatSessionBo.setSessionContent(chatRequest.getPrompt());
@@ -106,6 +106,10 @@ public class SseServiceImpl implements ISseService {
                     chatSessionBo.setSessionTitle(sessionName);
                     chatSessionService.updateByBo(chatSessionBo);
                 }, threadPoolTaskExecutor);
+            } else {
+                chatSessionBo.setId(chatRequest.getSessionId());
+                chatSessionBo.setUpdateTime(DateUtils.getNowDate());
+                chatSessionService.updateByBo(chatSessionBo);
             }
 
             // 保存用户消息

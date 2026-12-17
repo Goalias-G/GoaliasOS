@@ -226,35 +226,42 @@ public class KnowledgeInfoServiceImpl implements IKnowledgeInfoService {
                     knowledgeFragmentList.add(knowledgeFragment);
                 }
             }
-            fragmentMapper.insertBatch(knowledgeFragmentList);
+            if (CollUtil.isNotEmpty(knowledgeFragmentList)) {
+                fragmentMapper.insertBatch(knowledgeFragmentList);
+            }
 
-        knowledgeAttach.setContent(content);
-        knowledgeAttach.setOssId(ossId);
-        knowledgeAttach.setCreateTime(new Date());
-        attachMapper.insert(knowledgeAttach);
+            knowledgeAttach.setContent(content);
+            knowledgeAttach.setOssId(ossId);
+            knowledgeAttach.setCreateTime(new Date());
+            attachMapper.insert(knowledgeAttach);
 
-        // 通过kid查询知识库信息
-        KnowledgeInfo knowledgeInfo = baseMapper.selectOne(Wrappers.<KnowledgeInfo>lambdaQuery()
-                .eq(KnowledgeInfo::getKid, kid));
+            // 通过kid查询知识库信息
+            KnowledgeInfo knowledgeInfo = baseMapper.selectOne(Wrappers.<KnowledgeInfo>lambdaQuery()
+                    .eq(KnowledgeInfo::getKid, kid));
 
-        // 通过向量模型查询模型信息
-        ChatModel chatModel = StringUtils.isNotBlank(knowledgeInfo.getEmbeddingModelName())
-                ? chatModelService.selectModelByName(knowledgeInfo.getEmbeddingModelName())
-                : chatModelService.selectModelByCategoryWithHighestPriority("vector");
+            // 通过向量模型查询模型信息
+            ChatModel chatModel = StringUtils.isNotBlank(knowledgeInfo.getEmbeddingModelName())
+                    ? chatModelService.selectModelByName(knowledgeInfo.getEmbeddingModelName())
+                    : chatModelService.selectModelByCategoryWithHighestPriority("vector");
 
-        StoreEmbeddingBo storeEmbeddingBo = new StoreEmbeddingBo();
-        storeEmbeddingBo.setKid(kid);
-        storeEmbeddingBo.setDocId(docId);
-        storeEmbeddingBo.setFids(fids);
-        storeEmbeddingBo.setChunkList(chunkList);
-        storeEmbeddingBo.setEmbeddingModelName(chatModel.getModelName());
-        storeEmbeddingBo.setApiKey(chatModel.getApiKey());
-        storeEmbeddingBo.setBaseUrl(chatModel.getApiHost());
-        vectorStoreService.storeEmbeddings(storeEmbeddingBo);
+            StoreEmbeddingBo storeEmbeddingBo = new StoreEmbeddingBo();
+            storeEmbeddingBo.setKid(kid);
+            storeEmbeddingBo.setDocId(docId);
+            storeEmbeddingBo.setFids(fids);
+            storeEmbeddingBo.setChunkList(chunkList);
+            storeEmbeddingBo.setEmbeddingModelName(chatModel.getModelName());
+            storeEmbeddingBo.setApiKey(chatModel.getApiKey());
+            storeEmbeddingBo.setBaseUrl(chatModel.getApiHost());
+            vectorStoreService.storeEmbeddings(storeEmbeddingBo);
         } catch (Exception e) {
             log.error("保存知识库向量化信息失败！", e);
-            attachMapper.deleteById(knowledgeAttach.getId());
-            fragmentMapper.delete(new LambdaQueryWrapper<KnowledgeFragment>().in(KnowledgeFragment::getFid, fids));
+            // insertBatch 失败时 attach 尚未入库，id 为空；避免 deleteById(null) 再抛 NPE
+            if (knowledgeAttach.getId() != null) {
+                attachMapper.deleteById(knowledgeAttach.getId());
+            }
+            if (CollUtil.isNotEmpty(fids)) {
+                fragmentMapper.delete(new LambdaQueryWrapper<KnowledgeFragment>().in(KnowledgeFragment::getFid, fids));
+            }
             ossService.deleteWithValidByIds(Collections.singletonList(ossId), false);
             throw new ServiceException("保存知识库向量化信息失败！");
         }
