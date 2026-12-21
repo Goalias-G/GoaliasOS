@@ -21,14 +21,17 @@ EXPOSE 7000
 # JVM 参数优化
 # -Xms384m: 初始堆内存
 # -Xmx384m: 最大堆内存
-ENV JAVA_OPTS="-Xms384m -Xmx384m \
-  -XX:MaxRAMPercentage=75.0 \
+ENV JAVA_OPTS="-Xms256m -Xmx320m \
   -XX:+UseContainerSupport \
-  -XX:+UseParallelGC \
-  -XX:MetaspaceSize=64m \
-  -XX:MaxMetaspaceSize=128m \
+  -XX:+UseG1GC \
+  -XX:MaxGCPauseMillis=200 \
+  -XX:MetaspaceSize=96m \
+  -XX:MaxMetaspaceSize=192m \
   -XX:MaxDirectMemorySize=64m \
-  -XX:+DisableExplicitGC"
+  -XX:ReservedCodeCacheSize=64m \
+  -XX:+ExitOnOutOfMemoryError \
+  -XX:+HeapDumpOnOutOfMemoryError \
+  -XX:HeapDumpPath=/app/logs"
 # 启动命令
 # 定义启动命令
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar GoaliasOS.jar"]
@@ -48,4 +51,6 @@ ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar GoaliasOS.jar"]
 #        -e UAPI_API_KEY=$UAPI_API_KEY \
 #        -e GOALIAS_MAIL_USERNAME=$GOALIAS_MAIL_USERNAME \
 #        -e GOALIAS_MAIL_PASSWORD=$GOALIAS_MAIL_PASSWORD \
-#goaliasos:latest
+#        -e MCP_API_KEY=$MCP_API_KEY \
+#        -e PINECONE_API_KEY=$PINECONE_API_KEY \
+#        goaliasos:latest

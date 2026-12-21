@@ -1,6 +1,8 @@
 package com.goalias.knowledge.service.strategy.impl;
 
 import com.goalias.common.core.config.VectorStoreProperties;
+import com.goalias.common.core.exception.ServiceException;
+import com.goalias.common.core.utils.StringUtils;
 import com.goalias.common.satoken.utils.LoginHelper;
 import com.goalias.knowledge.domain.bo.QueryVectorBo;
 import com.goalias.knowledge.domain.bo.StoreEmbeddingBo;
@@ -41,12 +43,23 @@ public class PineconeVectorStoreStrategy extends AbstractVectorStoreStrategy {
 
     // 事先创建索引（nameSpace:  os-userId-kid）
     private EmbeddingStore<TextSegment> getPineconeStore(String nameSpace) {
-        return storeCache.computeIfAbsent(nameSpace, k -> PineconeEmbeddingStore.builder()
-                .apiKey(vectorStoreProperties.getPinecone().getApiKey())
-                .index(vectorStoreProperties.getPinecone().getIndex())//
-                .nameSpace(nameSpace)
-                .metadataTextKey("text")
-                .build());
+        return storeCache.computeIfAbsent(nameSpace, k -> {
+            String apiKey = StringUtils.trim(vectorStoreProperties.getPinecone().getApiKey());
+            String index = StringUtils.trim(vectorStoreProperties.getPinecone().getIndex());
+            if (StringUtils.isBlank(apiKey)) {
+                throw new ServiceException(
+                        "Pinecone API Key 未配置，请设置环境变量 PINECONE_API_KEY（对应 vector-store.pinecone.apiKey）");
+            }
+            if (StringUtils.isBlank(index)) {
+                throw new ServiceException("Pinecone Index 未配置，请检查 vector-store.pinecone.index");
+            }
+            return PineconeEmbeddingStore.builder()
+                    .apiKey(apiKey)
+                    .index(index)
+                    .nameSpace(nameSpace)
+                    .metadataTextKey("text")
+                    .build();
+        });
     }
 
     @Override
@@ -110,12 +123,12 @@ public class PineconeVectorStoreStrategy extends AbstractVectorStoreStrategy {
 //                .minScore(0.3)
                 .build();
         List<EmbeddingMatch<TextSegment>> matches = embeddingStore.search(request).matches();
-        log.info("Pinecone查询结果条数: {}，详情:{}", matches.size(), matches);
 
         for (EmbeddingMatch<TextSegment> match : matches) {
             TextSegment segment = match.embedded();
             if (Objects.nonNull(segment)) {
                 resultList.add(segment.text());
+                log.info("Pinecone查询结果: {}", match.score() + ":" + match.embedded().text() + match.embedded().metadata());
             }
         }
         return resultList;

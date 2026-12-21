@@ -219,7 +219,8 @@ public class SseServiceImpl implements ISseService {
         chatRequest.setPrompt(chatString);
 
         // 处理知识库 / 场景系统提示词
-        String sysPrompt = processKnowledgeBase(chatRequest, messages);
+        String sysPrompt = StringUtils.isNotEmpty(chatRequest.getKid()) ?
+                processKnowledgeBase(chatRequest, messages) : resolveSceneSystemPrompt(chatRequest);
 
         Map<String, Object> userContext = redisService.hmGet(CacheNames.CHAT_USER_CONTEXT + chatRequest.getUserId());
         if (MapUtil.isEmpty(userContext)) {
@@ -244,10 +245,6 @@ public class SseServiceImpl implements ISseService {
      * 处理知识库相关逻辑；无知识库时按场景加载 PromptTemplate
      */
     private String processKnowledgeBase(ChatRequest chatRequest, List<Message> messages) {
-        if (StringUtils.isEmpty(chatRequest.getKid())) {
-            return resolveSceneSystemPrompt(chatRequest);
-        }
-
         try {
             // 查询知识库信息
             KnowledgeInfo knowledgeInfo = knowledgeInfoService.queryByKid(chatRequest.getKid());
