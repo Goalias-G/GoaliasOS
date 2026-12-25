@@ -22,6 +22,7 @@ public enum PromptTemplateEnum {
     GOAL(9, "goal"),
     HABIT(10, "habit"),
     PORTRAIT(11, "portrait"),
+    TASK(12, "task"),
     ;
 
     private final Integer code;

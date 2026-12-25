@@ -37,7 +37,4 @@ public class DailyCalendarNote extends BaseEntity {
 
     /** 今日一言 */
     private String note;
-
-    /** 任务列表 JSON 字符串 */
-    private String tasksJson;
 }

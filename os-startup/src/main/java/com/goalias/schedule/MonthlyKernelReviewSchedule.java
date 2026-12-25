@@ -9,17 +9,21 @@ import com.goalias.common.chat.request.ChatRequest;
 import com.goalias.common.core.constant.UserConstants;
 import com.goalias.common.core.utils.StringUtils;
 import com.goalias.common.notification.core.MailTemplate;
+import com.goalias.system.domain.DailyTask;
 import com.goalias.system.domain.LifeCategory;
 import com.goalias.system.domain.LifeRecord;
 import com.goalias.system.domain.vo.FinanceTransactionVo;
 import com.goalias.system.domain.vo.SysUserVo;
+import com.goalias.system.enums.TaskStatus;
 import com.goalias.system.mapper.FinanceTransactionMapper;
 import com.goalias.system.mapper.LifeCategoryMapper;
 import com.goalias.system.mapper.LifeRecordMapper;
+import com.goalias.system.service.IDailyTaskService;
 import com.goalias.system.service.ISysUserService;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -48,12 +52,12 @@ import java.util.stream.Collectors;
  *
  * <pre>
  * 你是 GoaliasOS 的月度内核审计器。GoaliasOS 把个人成长抽象为操作系统运行过程：
- * 目标是进程，习惯是服务，反思是日志，成长是内核迭代。请基于本月收支流水和生活记录，
+ * 目标是进程，习惯是服务，反思是日志，成长是内核迭代。请基于本月收支流水、生活记录与个人任务，
  * 生成一份可执行的月度内核复盘。
  *
  * 分析原则：
  * 1. 只使用下方观测数据，不要编造未出现的事实。
- * 2. 同时关注财务流量、生活日志、情绪/能量信号和重复模式。
+ * 2. 同时关注财务流量、生活日志、任务完成/延期与情绪/能量信号和重复模式。
  * 3. 输出要能直接指导下月调度，避免空泛建议。
  * 4. 如果数据不足，请明确指出盲区，并给出下月应该补充的记录维度。
  * 5. 必须只输出 JSON，不要输出 Markdown、代码块、解释文字或 JSON 之外的任何内容。
@@ -63,8 +67,9 @@ import java.util.stream.Collectors;
  *   "monthlySummary": "3-5 句话概括本月个人系统运行状态",
  *   "financeAnalysis": "分析收入、支出、结余、主要分类、异常波动和可优化点",
  *   "lifeLogAnalysis": "分析高频场景、低分记录、积极事件、风险信号和成长线索",
+ *   "taskAnalysis": "分析任务完成率、延期情况、周期分布与习惯类任务执行质量",
  *   "couplingInsights": [
- *     "收支变化与生活状态之间的关联洞察，并标注强证据/弱证据/需要继续观察"
+ *     "收支变化与生活状态、任务执行之间的关联洞察，并标注强证据/弱证据/需要继续观察"
  *   ],
  *   "nextMonthKernelSchedules": [
  *     {
@@ -85,6 +90,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @RequiredArgsConstructor
 @Component
+@Profile("prod")
 public class MonthlyKernelReviewSchedule {
 
     private static final ZoneId ZONE_ID = ZoneId.of("Asia/Shanghai");
@@ -108,6 +114,8 @@ public class MonthlyKernelReviewSchedule {
 
     private final LifeCategoryMapper lifeCategoryMapper;
 
+    private final IDailyTaskService dailyTaskService;
+
     /**
      * 每月最后一天 20:30 触发，仅为 super_admin 生成月度内核复盘并发送邮件。
      */
@@ -121,13 +129,16 @@ public class MonthlyKernelReviewSchedule {
             List<FinanceTransactionVo> transactions = queryMonthlyTransactions(userId, monthStart, nextMonthStart);
             List<LifeRecord> lifeRecords = queryMonthlyLifeRecords(userId, monthStart, nextMonthStart);
             Map<Long, String> lifeCategoryNameMap = queryLifeCategoryNameMap(lifeRecords);
+            LocalDate monthEndInclusive = nextMonthStart.minusDays(1);
+            List<DailyTask> tasks = dailyTaskService.listIntersectingMonth(userId, monthStart, monthEndInclusive);
 
-            String promptPayload = buildPromptPayload(monthStart, nextMonthStart, transactions, lifeRecords, lifeCategoryNameMap);
+            String promptPayload = buildPromptPayload(monthStart, nextMonthStart, transactions, lifeRecords,
+                lifeCategoryNameMap, tasks);
             // prompt_template.template_content 中保留一个 %s，simpleChat 会把 promptPayload 动态插入到完整提示词中。
             String aiReply = sseService.simpleChat(new ChatRequest(), PromptTemplateEnum.MONTHLY_KERNEL_REVIEW, promptPayload);
             MonthlyKernelReviewResult reviewResult = parseReviewResult(aiReply);
 
-            sendMonthlyReviewMail(userId, monthStart, transactions.size(), lifeRecords.size(), reviewResult);
+            sendMonthlyReviewMail(userId, monthStart, transactions.size(), lifeRecords.size(), tasks.size(), reviewResult);
             log.info("super_admin 月度内核复盘已生成并发送，月份: {}", monthStart.format(MONTH_FORMATTER));
         } catch (Exception e) {
             log.error("super_admin 月度内核复盘任务执行失败", e);
@@ -171,10 +182,16 @@ public class MonthlyKernelReviewSchedule {
     private String buildPromptPayload(LocalDate monthStart, LocalDate nextMonthStart,
                                       List<FinanceTransactionVo> transactions,
                                       List<LifeRecord> lifeRecords,
-                                      Map<Long, String> lifeCategoryNameMap) {
+                                      Map<Long, String> lifeCategoryNameMap,
+                                      List<DailyTask> tasks) {
         long totalIncome = sumAmountYuan(transactions, 2);
         long totalExpense = sumAmountYuan(transactions, 1);
         String month = monthStart.format(MONTH_FORMATTER);
+        long doneCount = tasks.stream().filter(t -> TaskStatus.DONE.getCode().equals(t.getStatus())).count();
+        long delayedCount = tasks.stream().filter(t -> TaskStatus.DELAYED.getCode().equals(t.getStatus())).count();
+        long activeCount = tasks.stream()
+            .filter(t -> TaskStatus.ACTIVE_CODES.contains(t.getStatus()))
+            .count();
 
         return """
                 ## 运行窗口
@@ -195,6 +212,15 @@ public class MonthlyKernelReviewSchedule {
 
                 ## 生活记录明细
                 %s
+
+                ## 任务总览
+                - 任务数量：%d
+                - 已完成：%d
+                - 延期：%d
+                - 未完成（待办/进行/延期）：%d
+
+                ## 任务明细
+                %s
                 """.formatted(
                 month,
                 monthStart.format(DATE_FORMATTER),
@@ -205,8 +231,30 @@ public class MonthlyKernelReviewSchedule {
                 totalIncome - totalExpense,
                 buildFinanceDetails(transactions),
                 lifeRecords.size(),
-                buildLifeRecordDetails(lifeRecords, lifeCategoryNameMap)
+                buildLifeRecordDetails(lifeRecords, lifeCategoryNameMap),
+                tasks.size(),
+                doneCount,
+                delayedCount,
+                activeCount,
+                buildTaskDetails(tasks)
         );
+    }
+
+    private String buildTaskDetails(List<DailyTask> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return "- 本月没有任务记录。";
+        }
+        return tasks.stream()
+            .map(task -> "- %s | 周期：%s | 状态：%s | 类型：%s | 标题：%s | 截止：%s | 摘要：%s".formatted(
+                Optional.ofNullable(task.getPeriodStart()).map(DATE_FORMATTER::format).orElse("无"),
+                Optional.ofNullable(task.getPeriodType()).orElse("无"),
+                Optional.ofNullable(task.getStatus()).orElse("无"),
+                Optional.ofNullable(task.getTaskType()).filter(StringUtils::isNotBlank).orElse("无"),
+                clip(task.getTitle(), 80),
+                Optional.ofNullable(task.getDueDate()).map(DATE_FORMATTER::format).orElse("无"),
+                clip(task.getContent(), 160)
+            ))
+            .collect(Collectors.joining("\n"));
     }
 
     private String buildFinanceDetails(List<FinanceTransactionVo> transactions) {
@@ -275,6 +323,7 @@ public class MonthlyKernelReviewSchedule {
         result.setMonthlySummary("AI 未按约定返回 JSON，本次邮件保留原始回复供人工查看。");
         result.setFinanceAnalysis("请检查 prompt_template.category=monthlyKernelReview 的模板是否要求只输出 JSON。");
         result.setLifeLogAnalysis("本次未能解析结构化生活日志分析。");
+        result.setTaskAnalysis("本次未能解析结构化任务分析。");
         result.setCouplingInsights(List.of("结构化解析失败，无法提取系统耦合洞察。"));
         result.setNextMonthKernelSchedules(List.of());
         result.setDataCollectionNeeds(List.of("修正提示词模板后等待下次任务重新生成结构化复盘。"));
@@ -283,7 +332,7 @@ public class MonthlyKernelReviewSchedule {
     }
 
     private void sendMonthlyReviewMail(Long userId, LocalDate monthStart, int financeCount, int lifeCount,
-                                       MonthlyKernelReviewResult reviewResult) throws Exception {
+                                       int taskCount, MonthlyKernelReviewResult reviewResult) throws Exception {
         SysUserVo user = userService.selectUserById(userId);
         if (user == null || StringUtils.isBlank(user.getEmail())) {
             log.warn("super_admin 未配置邮箱，跳过月度内核复盘邮件发送");
@@ -301,10 +350,12 @@ public class MonthlyKernelReviewSchedule {
                 .replace("{{month}}", escapeHtml(month))
                 .replace("{{financeCount}}", String.valueOf(financeCount))
                 .replace("{{lifeCount}}", String.valueOf(lifeCount))
+                .replace("{{taskCount}}", String.valueOf(taskCount))
                 .replace("{{generatedAt}}", escapeHtml(DATE_TIME_FORMATTER.format(LocalDateTime.now(ZONE_ID))))
                 .replace("{{monthlySummary}}", toHtmlContent(reviewResult.getMonthlySummary()))
                 .replace("{{financeAnalysis}}", toHtmlContent(reviewResult.getFinanceAnalysis()))
                 .replace("{{lifeLogAnalysis}}", toHtmlContent(reviewResult.getLifeLogAnalysis()))
+                .replace("{{taskAnalysis}}", toHtmlContent(reviewResult.getTaskAnalysis()))
                 .replace("{{couplingInsights}}", toHtmlList(reviewResult.getCouplingInsights()))
                 .replace("{{nextMonthKernelSchedules}}", toScheduleHtml(reviewResult.getNextMonthKernelSchedules()))
                 .replace("{{dataCollectionNeeds}}", toHtmlList(reviewResult.getDataCollectionNeeds()));
@@ -418,6 +469,7 @@ public class MonthlyKernelReviewSchedule {
         private String monthlySummary;
         private String financeAnalysis;
         private String lifeLogAnalysis;
+        private String taskAnalysis;
         private List<String> couplingInsights = List.of();
         private List<KernelSchedule> nextMonthKernelSchedules = List.of();
         private List<String> dataCollectionNeeds = List.of();

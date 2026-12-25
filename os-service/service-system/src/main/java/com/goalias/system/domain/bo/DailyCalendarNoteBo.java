@@ -2,7 +2,6 @@ package com.goalias.system.domain.bo;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.goalias.common.core.validate.EditGroup;
-import com.goalias.system.domain.vo.CalendarDayTaskVo;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -10,7 +9,6 @@ import lombok.Data;
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
-import java.util.List;
 
 /**
  * 日历日笔记业务对象
@@ -38,7 +36,4 @@ public class DailyCalendarNoteBo implements Serializable {
     /** 今日一言 */
     @Size(max = 200, message = "今日一言不能超过 200 字")
     private String note;
-
-    /** 当日任务列表 */
-    private List<CalendarDayTaskVo> tasks;
 }

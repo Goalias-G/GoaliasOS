@@ -7,7 +7,6 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.Date;
-import java.util.List;
 
 /**
  * 日历日笔记视图
@@ -32,9 +31,6 @@ public class DailyCalendarNoteVo implements Serializable {
 
     /** 今日一言 */
     private String note;
-
-    /** 任务列表 */
-    private List<CalendarDayTaskVo> tasks;
 
     private Date createTime;
 

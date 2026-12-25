@@ -1,6 +1,7 @@
 package com.goalias.system.service;
 
 import com.goalias.system.domain.DailyHealth;
+import com.goalias.system.domain.DailyTask;
 import com.goalias.system.domain.FinanceTransaction;
 import com.goalias.system.domain.LifeRecord;
 import com.goalias.system.domain.vo.FinanceCategoryPieVo;
@@ -77,4 +78,18 @@ public interface IMcpBusinessService {
      * @return 分类占比列表
      */
     List<FinanceCategoryPieVo> getFinanceCategoryPie(Long userId, String startDate, String endDate);
+
+    /**
+     * 查询个人任务（按截止日窗口，倒序，带条数上限）
+     *
+     * @param userId     用户ID
+     * @param periodType 周期（可空）
+     * @param status     状态（可空）
+     * @param beginDate  截止日起（含）
+     * @param endDate    截止日止（含）
+     * @param limit      条数上限
+     * @return 任务列表
+     */
+    List<DailyTask> queryTasks(Long userId, String periodType, String status,
+                               LocalDate beginDate, LocalDate endDate, int limit);
 }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.goalias.common.core.exception.ServiceException;
 import com.goalias.system.domain.DailyHealth;
+import com.goalias.system.domain.DailyTask;
 import com.goalias.system.domain.FinanceCategory;
 import com.goalias.system.domain.FinanceTransaction;
 import com.goalias.system.domain.LifeCategory;
@@ -13,6 +14,7 @@ import com.goalias.system.domain.vo.FinanceCategoryPieVo;
 import com.goalias.system.domain.vo.FinanceOverviewVo;
 import com.goalias.system.domain.vo.SysUserVo;
 import com.goalias.system.mapper.DailyHealthMapper;
+import com.goalias.system.mapper.DailyTaskMapper;
 import com.goalias.system.mapper.FinanceCategoryMapper;
 import com.goalias.system.mapper.FinanceTransactionMapper;
 import com.goalias.system.mapper.LifeCategoryMapper;
@@ -53,6 +55,8 @@ public class McpBusinessServiceImpl implements IMcpBusinessService {
     private final FinanceTransactionMapper financeTransactionMapper;
 
     private final FinanceCategoryMapper financeCategoryMapper;
+
+    private final DailyTaskMapper dailyTaskMapper;
 
     @Override
     public SysUserVo getUserProfile(Long userId) {
@@ -101,5 +105,20 @@ public class McpBusinessServiceImpl implements IMcpBusinessService {
     @Override
     public List<FinanceCategoryPieVo> getFinanceCategoryPie(Long userId, String startDate, String endDate) {
         return financeTransactionMapper.selectCategoryPie(userId, startDate, endDate);
+    }
+
+    @Override
+    public List<DailyTask> queryTasks(Long userId, String periodType, String status,
+                                      LocalDate beginDate, LocalDate endDate, int limit) {
+        LambdaQueryWrapper<DailyTask> lqw = Wrappers.lambdaQuery();
+        lqw.eq(DailyTask::getUserId, userId);
+        lqw.eq(StrUtil.isNotBlank(periodType), DailyTask::getPeriodType, periodType);
+        lqw.eq(StrUtil.isNotBlank(status), DailyTask::getStatus, status);
+        lqw.ge(beginDate != null, DailyTask::getDueDate, beginDate);
+        lqw.le(endDate != null, DailyTask::getDueDate, endDate);
+        lqw.orderByDesc(DailyTask::getDueDate);
+        lqw.orderByDesc(DailyTask::getId);
+        lqw.last("LIMIT " + Math.max(1, limit));
+        return dailyTaskMapper.selectList(lqw);
     }
 }

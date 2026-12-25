@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goalias OS - 任务临期提醒</title>
+    <style>
+        body { margin: 0; padding: 0; background: #f4f7f6; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; }
+        .container { max-width: 640px; margin: 24px auto; background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .header { background: linear-gradient(135deg, #4296ed 0%, #2f6fbf 100%); padding: 28px 20px; text-align: center; }
+        .header h1 { color: #fff; margin: 0; font-size: 22px; }
+        .content { padding: 28px 24px; }
+        .meta { color: #667085; font-size: 13px; margin-bottom: 16px; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #eee; font-size: 13px; vertical-align: top; }
+        th { color: #667085; font-weight: 600; background: #f9fafb; }
+        .footer { background: #f9f9f9; padding: 16px; text-align: center; color: #999; font-size: 12px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header"><h1>任务临期提醒</h1></div>
+    <div class="content">
+        <p class="meta">生成时间：{{generatedAt}} · 共 {{taskCount}} 项需关注</p>
+        <table>
+            <thead>
+            <tr>
+                <th>标题</th>
+                <th>周期</th>
+                <th>截止</th>
+                <th>状态</th>
+                <th>类型</th>
+                <th>提醒</th>
+            </tr>
+            </thead>
+            <tbody>
+            {{taskRows}}
+            </tbody>
+        </table>
+    </div>
+    <div class="footer">
+        <p>Goalias OS · 个人成长操作系统</p>
+    </div>
+</div>
+</body>
+</html>
