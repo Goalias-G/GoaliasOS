@@ -12,6 +12,8 @@ import com.goalias.chat.mapper.ChatMessageMapper;
 import com.goalias.chat.mapper.ChatSessionMapper;
 import com.goalias.chat.service.IChatSessionService;
 import com.goalias.common.core.exception.ServiceException;
+import com.goalias.common.redis.constant.CacheNames;
+import com.goalias.common.redis.service.RedisService;
 import com.goalias.common.satoken.utils.LoginHelper;
 import com.goalias.common.web.domain.PageQuery;
 import com.goalias.common.web.domain.TableDataInfo;
@@ -40,6 +42,7 @@ public class ChatSessionServiceImpl implements IChatSessionService {
     private final ChatSessionMapper baseMapper;
     private final ChatMessageMapper messageMapper;
     private final ChatGroupMapper chatGroupMapper;
+    private final RedisService redisService;
 
     /**
      * 查询会话管理
@@ -219,6 +222,13 @@ public class ChatSessionServiceImpl implements IChatSessionService {
             queryWrapper.eq(ChatMessage::getUserId, LoginHelper.getUserId());
             queryWrapper.in(ChatMessage::getSessionId, ids);
             messageMapper.delete(queryWrapper);
+            for (Long id : ids) {
+                if (id == null) {
+                    continue;
+                }
+                redisService.del(CacheNames.CHAT_SESSION_SUMMARY + id);
+                redisService.del(CacheNames.CHAT_SESSION_SUMMARY_LOCK + id);
+            }
         }
         return isSuccess;
     }

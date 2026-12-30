@@ -6,6 +6,7 @@ import com.goalias.chat.chat.service.proxy.BillingChatServiceProxy;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
@@ -22,12 +23,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ChatServiceFactory  implements ApplicationContextAware {
     private final Map<String, IChatService> chatServiceMap = new ConcurrentHashMap<>();
     private IChatCostService chatCostService;
+    private ApplicationEventPublisher eventPublisher;
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
         // 获取计费服务
         this.chatCostService = applicationContext.getBean(IChatCostService.class);
-        
+        this.eventPublisher = applicationContext;
+
         // 初始化时收集所有IChatService的实现
         Map<String, IChatService> serviceMap = applicationContext.getBeansOfType(IChatService.class);
         for (IChatService service : serviceMap.values()) {
@@ -49,7 +52,7 @@ public class ChatServiceFactory  implements ApplicationContextAware {
         }
 
         // 自动包装为计费代理
-        return new BillingChatServiceProxy(originalService, chatCostService);
+        return new BillingChatServiceProxy(originalService, chatCostService, eventPublisher);
     }
 
     /**

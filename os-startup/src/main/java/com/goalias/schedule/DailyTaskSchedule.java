@@ -2,6 +2,7 @@ package com.goalias.schedule;
 
 import com.goalias.common.core.utils.StringUtils;
 import com.goalias.common.notification.core.MailTemplate;
+import com.goalias.common.satoken.utils.LoginHelper;
 import com.goalias.system.domain.DailyTask;
 import com.goalias.system.domain.vo.SysUserVo;
 import com.goalias.system.enums.TaskPeriodType;
@@ -39,7 +40,6 @@ import java.util.Objects;
 @Profile("prod")
 public class DailyTaskSchedule {
 
-    private static final ZoneId ZONE_ID = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter DATE_TIME_FORMATTER =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final String TEMPLATE_PATH = "classpath:templates/taskRemindTemplate.html";
@@ -66,7 +66,7 @@ public class DailyTaskSchedule {
     @Scheduled(cron = "0 5 0 * * ?", zone = "Asia/Shanghai")
     public void autoMarkDelayed() {
         try {
-            LocalDate today = LocalDate.now(ZONE_ID);
+            LocalDate today = LocalDate.now();
             int updated = dailyTaskService.markDelayedBefore(today);
             log.info("任务自动延期完成，影响 {} 条，日期 {}", updated, today);
         } catch (Exception e) {
@@ -80,7 +80,7 @@ public class DailyTaskSchedule {
     @Scheduled(cron = "0 0 8 * * ?", zone = "Asia/Shanghai")
     public void remindApproachingTasks() {
         try {
-            LocalDate today = LocalDate.now(ZONE_ID);
+            LocalDate today = LocalDate.now();
             LocalDate end = today.plusDays(30);
             List<DailyTask> candidates = dailyTaskService.listActiveDueBetween(today, end);
             if (candidates.isEmpty()) {
@@ -98,9 +98,13 @@ public class DailyTaskSchedule {
             }
 
             String template = loadTemplate();
-            String generatedAt = DATE_TIME_FORMATTER.format(LocalDateTime.now(ZONE_ID));
+            String generatedAt = DATE_TIME_FORMATTER.format(LocalDateTime.now());
             int mailCount = 0;
             for (Map.Entry<Long, List<RemindItem>> entry : byUser.entrySet()) {
+                // 仅超级管理员可接收邮件
+                if (!LoginHelper.isSuperAdmin(entry.getKey())){
+                    continue;
+                }
                 SysUserVo user = userService.selectUserById(entry.getKey());
                 if (user == null || StringUtils.isBlank(user.getEmail())) {
                     continue;

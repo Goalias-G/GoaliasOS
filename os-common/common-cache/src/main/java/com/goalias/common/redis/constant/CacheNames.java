@@ -55,6 +55,16 @@ public interface CacheNames {
     String CHAT_USER_CONTEXT = "chat_user_context:";
 
     /**
+     * 会话增量摘要 Redis Hash 前缀，完整 key = 前缀 + sessionId
+     */
+    String CHAT_SESSION_SUMMARY = "chat_session_summary:";
+
+    /**
+     * 会话摘要压缩锁前缀，完整 key = 前缀 + sessionId
+     */
+    String CHAT_SESSION_SUMMARY_LOCK = "chat_session_summary_lock:";
+
+    /**
      * 首页信息
      */
     String HOME_INFO_NEWS = "home_info:news";

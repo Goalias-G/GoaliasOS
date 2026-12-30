@@ -6,14 +6,17 @@ import cn.hutool.core.map.MapUtil;
 import com.goalias.chat.chat.factory.ChatServiceFactory;
 import com.goalias.chat.chat.service.IChatCostService;
 import com.goalias.chat.chat.service.IChatService;
+import com.goalias.chat.chat.service.ISessionSummaryService;
 import com.goalias.chat.chat.support.ChatRetryHelper;
 import com.goalias.chat.chat.support.RetryNotifier;
 import com.goalias.chat.chat.support.TtlTokenContext;
 import com.goalias.chat.chat.util.SSEUtil;
+import com.goalias.chat.domain.ChatMessage;
 import com.goalias.chat.domain.ChatModel;
 import com.goalias.chat.domain.PromptTemplate;
 import com.goalias.chat.domain.bo.ChatSessionBo;
 import com.goalias.chat.enums.PromptTemplateEnum;
+import com.goalias.chat.service.IChatMessageService;
 import com.goalias.chat.service.IChatModelService;
 import com.goalias.chat.service.IChatSessionService;
 import com.goalias.chat.service.IPromptTemplateService;
@@ -35,6 +38,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +71,10 @@ public class SseServiceImpl implements ISseService {
 
     private final RedisService redisService;
 
+    private final IChatMessageService chatMessageService;
+
+    private final ISessionSummaryService sessionSummaryService;
+
     private final ThreadPoolTaskExecutor threadPoolTaskExecutor;
 
     private static final ThreadLocal<ChatModel> chatModelHolder = new ThreadLocal<>();
@@ -83,11 +91,14 @@ public class SseServiceImpl implements ISseService {
             // 设置用户id
             chatRequest.setUserId(LoginHelper.getUserId());
 
-            // 构建消息列表
-            buildChatMessageList(chatRequest);
-
-            log.debug("用户请求处理后请求：{}", chatRequest.getMessages());
-            // 设置对话角色
+            // 前端仅传本轮；取最后一条作为当前用户输入
+            List<Message> incoming = chatRequest.getMessages();
+            if (CollectionUtil.isEmpty(incoming)) {
+                throw new IllegalArgumentException("对话消息不能为空");
+            }
+            Message currentUserMessage = incoming.get(incoming.size() - 1);
+            String chatString = IChatService.extractText(currentUserMessage.getContent());
+            chatRequest.setPrompt(chatString);
             chatRequest.setRole(Message.Role.USER.getName());
 
             // 设置/更新会话
@@ -112,8 +123,11 @@ public class SseServiceImpl implements ISseService {
                 chatSessionService.updateByBo(chatSessionBo);
             }
 
-            // 保存用户消息
+            // 先落库用户消息，再按会话近窗 + Redis 摘要重组 prompt
             chatCostService.saveMessage(chatRequest);
+            buildChatMessageList(chatRequest);
+
+            log.debug("用户请求处理后请求：{}", chatRequest.getMessages());
             // 自动选择模型并获取对应的聊天服务
             IChatService chatService = autoSelectModelAndGetService(chatRequest);
 
@@ -209,16 +223,13 @@ public class SseServiceImpl implements ISseService {
     }
 
     /**
-     * 构建消息列表
+     * 用户消息落库后：从 DB 近窗 + Redis 摘要重组发给模型的 messages
      */
     private void buildChatMessageList(ChatRequest chatRequest) {
-        List<Message> messages = chatRequest.getMessages();
-        Message chatMessage = messages.get(messages.size() - 1);
-        // 多模态消息仅提取文本部分作为提示词/标题（入库用原文，后续增强不回写 prompt）
-        String chatString = IChatService.extractText(chatMessage.getContent());
-        chatRequest.setPrompt(chatString);
+        List<Message> messages = loadRecentWindowMessages(chatRequest.getSessionId());
+        chatRequest.setMessages(messages);
 
-        // 处理知识库 / 场景系统提示词
+        // 处理知识库 / 场景系统提示词（可能增强末条用户消息）
         String sysPrompt = StringUtils.isNotEmpty(chatRequest.getKid()) ?
                 processKnowledgeBase(chatRequest, messages) : resolveSceneSystemPrompt(chatRequest);
 
@@ -228,17 +239,44 @@ public class SseServiceImpl implements ISseService {
         }
 
         sysPrompt = sysPrompt.formatted(DateUtils.dateTimeNow(DateUtils.YYYY_MM_DD_HH_MM_SS), userContext);
-        // 设置系统提示词
         Message sysMessage = Message.builder()
                 .content(sysPrompt)
                 .role(Message.Role.SYSTEM)
                 .build();
         messages.add(0, sysMessage);
-
         chatRequest.setSysPrompt(sysPrompt);
+
+        // 会话记忆作为独立 system 消息，不并入场景模板
+        String summaryText = sessionSummaryService.getSummaryText(chatRequest.getSessionId());
+        if (StringUtils.isNotEmpty(summaryText)) {
+            messages.add(1, Message.builder()
+                    .content("【会话记忆】\n" + summaryText)
+                    .role(Message.Role.SYSTEM)
+                    .build());
+        }
 
         // 仅增强发给模型的末条用户消息，不改变入库的原始 prompt
         enrichUserMessageWithFileIds(chatRequest, messages);
+    }
+
+    /**
+     * 加载近 10 轮原文窗口（最多 20 条），去掉开头孤立 assistant
+     */
+    private List<Message> loadRecentWindowMessages(Long sessionId) {
+        List<ChatMessage> recent = chatMessageService.listRecentBySessionId(
+                sessionId, SessionSummaryServiceImpl.WINDOW_MESSAGE_LIMIT);
+        List<Message> messages = new ArrayList<>(recent.size());
+        for (ChatMessage dbMessage : recent) {
+            messages.add(Message.builder()
+                    .role(dbMessage.getRole())
+                    .content(dbMessage.getContent())
+                    .build());
+        }
+        while (!messages.isEmpty()
+                && Message.Role.ASSISTANT.getName().equals(messages.get(0).getRole())) {
+            messages.remove(0);
+        }
+        return messages;
     }
 
     /**

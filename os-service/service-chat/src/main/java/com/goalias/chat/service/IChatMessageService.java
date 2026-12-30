@@ -46,4 +46,19 @@ public interface IChatMessageService {
      * 校验并批量删除聊天消息信息
      */
     Boolean deleteWithValidByIds(Collection<Long> ids, Boolean isValid);
+
+    /**
+     * 按会话取最近若干条消息（正序，用于组模型上下文）
+     */
+    List<ChatMessage> listRecentBySessionId(Long sessionId, int limit);
+
+    /**
+     * 已完成轮次数（以 assistant 消息条数近似）
+     */
+    long countCompletedRounds(Long sessionId);
+
+    /**
+     * 取增量摘要区间：id &gt; afterMsgId 且 id &lt; beforeMsgId，正序
+     */
+    List<ChatMessage> listBetweenMsgIds(Long sessionId, Long afterMsgId, Long beforeMsgId);
 }

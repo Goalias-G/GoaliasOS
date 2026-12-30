@@ -1,6 +1,7 @@
 package com.goalias.chat.chat.service.proxy;
 
 import cn.hutool.json.JSONObject;
+import com.goalias.chat.chat.event.SessionSummaryCompactEvent;
 import com.goalias.chat.chat.service.IChatCostService;
 import com.goalias.chat.chat.service.IChatService;
 import com.goalias.chat.chat.support.ClientSseEmitter;
@@ -8,9 +9,11 @@ import com.goalias.common.chat.entity.chat.Message;
 import com.goalias.common.chat.request.ChatRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -24,10 +27,11 @@ public class BillingChatServiceProxy implements IChatService {
 
     private final IChatService delegate;
     private final IChatCostService chatCostService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     public SseEmitter chat(ChatRequest chatRequest, SseEmitter emitter) {
-        // 🔥 在AI回复开始前检查余额是否充足
+        // 在AI回复开始前检查余额是否充足
         if (!chatCostService.checkBalanceSufficient(chatRequest)) {
             String errorMsg = "余额不足，无法使用AI服务，请充值后再试";
             log.warn("余额不足阻止AI回复，用户ID: {}, 模型: {}",
@@ -48,7 +52,8 @@ public class BillingChatServiceProxy implements IChatService {
                 chatRequest.getUserId(), chatRequest.getModel());
 
         // 创建增强的SseEmitter，自动收集AI回复
-        BillingSseEmitter billingEmitter = new BillingSseEmitter(emitter, chatRequest, chatCostService);
+        BillingSseEmitter billingEmitter = new BillingSseEmitter(
+                emitter, chatRequest, chatCostService, eventPublisher);
 
         try {
             return delegate.chat(chatRequest, billingEmitter);
@@ -78,14 +83,18 @@ public class BillingChatServiceProxy implements IChatService {
         private final SseEmitter delegate;
         private final ChatRequest chatRequest;
         private final IChatCostService chatCostService;
+        private final ApplicationEventPublisher eventPublisher;
         private final StringBuilder aiResponseBuilder = new StringBuilder();
         private final AtomicBoolean completed = new AtomicBoolean(false);
 
-        public BillingSseEmitter(SseEmitter delegate, ChatRequest chatRequest, IChatCostService chatCostService) {
+        public BillingSseEmitter(SseEmitter delegate, ChatRequest chatRequest,
+                                 IChatCostService chatCostService,
+                                 ApplicationEventPublisher eventPublisher) {
             super(delegate.getTimeout());
             this.delegate = delegate;
             this.chatRequest = chatRequest;
             this.chatCostService = chatCostService;
+            this.eventPublisher = eventPublisher;
         }
 
         @Override
@@ -155,6 +164,11 @@ public class BillingChatServiceProxy implements IChatService {
                 // 保存AI回复消息
                 chatCostService.saveMessage(aiChatRequest);
 
+                // 调度会话增量摘要（异步）
+                if (Objects.nonNull(chatRequest.getSessionId())) {
+                    eventPublisher.publishEvent(
+                            new SessionSummaryCompactEvent(chatRequest.getSessionId(), chatRequest.getUserId()));
+                }
 
                 log.info("AI回复保存和计费完成，用户ID: {}, 会话ID: {}, 回复长度: {}",
                         chatRequest.getUserId(), chatRequest.getSessionId(), aiResponse.length());

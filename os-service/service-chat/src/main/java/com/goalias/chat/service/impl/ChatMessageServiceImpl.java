@@ -16,6 +16,7 @@ import com.goalias.common.satoken.utils.LoginHelper;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -116,5 +117,47 @@ public class ChatMessageServiceImpl implements IChatMessageService {
             //TODO 做一些业务上的校验,判断是否需要校验
         }
         return baseMapper.deleteBatchIds(ids) > 0;
+    }
+
+    @Override
+    public List<ChatMessage> listRecentBySessionId(Long sessionId, int limit) {
+        if (sessionId == null || limit <= 0) {
+            return List.of();
+        }
+        List<ChatMessage> recent = baseMapper.selectList(
+                Wrappers.<ChatMessage>lambdaQuery()
+                        .eq(ChatMessage::getSessionId, sessionId)
+                        .orderByDesc(ChatMessage::getId)
+                        .last("LIMIT " + limit)
+        );
+        Collections.reverse(recent);
+        return recent;
+    }
+
+    @Override
+    public long countCompletedRounds(Long sessionId) {
+        if (sessionId == null) {
+            return 0L;
+        }
+        Long count = baseMapper.selectCount(
+                Wrappers.<ChatMessage>lambdaQuery()
+                        .eq(ChatMessage::getSessionId, sessionId)
+                        .eq(ChatMessage::getRole, "assistant")
+        );
+        return count == null ? 0L : count;
+    }
+
+    @Override
+    public List<ChatMessage> listBetweenMsgIds(Long sessionId, Long afterMsgId, Long beforeMsgId) {
+        if (sessionId == null || beforeMsgId == null) {
+            return List.of();
+        }
+        return baseMapper.selectList(
+                Wrappers.<ChatMessage>lambdaQuery()
+                        .eq(ChatMessage::getSessionId, sessionId)
+                        .gt(afterMsgId != null && afterMsgId > 0, ChatMessage::getId, afterMsgId)
+                        .lt(ChatMessage::getId, beforeMsgId)
+                        .orderByAsc(ChatMessage::getId)
+        );
     }
 }

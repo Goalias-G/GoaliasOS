@@ -23,6 +23,7 @@ public enum PromptTemplateEnum {
     HABIT(10, "habit"),
     PORTRAIT(11, "portrait"),
     TASK(12, "task"),
+    SESSION_SUMMARY(13, "sessionSummary"),
     ;
 
     private final Integer code;
