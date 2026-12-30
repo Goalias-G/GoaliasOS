@@ -160,4 +160,17 @@ public class ChatMessageServiceImpl implements IChatMessageService {
                         .orderByAsc(ChatMessage::getId)
         );
     }
+
+    @Override
+    public List<ChatMessage> listAfterMsgId(Long sessionId, Long afterMsgId) {
+        if (sessionId == null) {
+            return List.of();
+        }
+        return baseMapper.selectList(
+                Wrappers.<ChatMessage>lambdaQuery()
+                        .eq(ChatMessage::getSessionId, sessionId)
+                        .gt(afterMsgId != null && afterMsgId > 0, ChatMessage::getId, afterMsgId)
+                        .orderByAsc(ChatMessage::getId)
+        );
+    }
 }

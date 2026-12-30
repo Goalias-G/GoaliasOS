@@ -8,11 +8,6 @@ import com.goalias.chat.domain.vo.SessionSummaryVo;
 public interface ISessionSummaryService {
 
     /**
-     * 读取摘要正文，无则返回 null
-     */
-    String getSummaryText(Long sessionId);
-
-    /**
      * 读取摘要视图（只读展示）
      */
     SessionSummaryVo getSummary(Long sessionId);
@@ -28,7 +23,7 @@ public interface ISessionSummaryService {
     void clearSummaries(Iterable<Long> sessionIds);
 
     /**
-     * 若近窗外未覆盖轮次达到阈值，则异步增量压缩
+     * 每满一批（10 轮）则增量压缩；由事件监听器异步调用
      */
     void scheduleIfNeeded(Long sessionId, Long userId);
 }

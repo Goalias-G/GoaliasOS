@@ -9,7 +9,8 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 /**
- * 监听 AI 回复落库后的摘要压缩事件（实际压缩在 service 内 @Async）
+ * 监听 AI 回复落库后的摘要压缩事件。
+ * 仅在此监听器 @Async；Service.scheduleIfNeeded 同步执行压缩判断。
  */
 @Slf4j
 @Component

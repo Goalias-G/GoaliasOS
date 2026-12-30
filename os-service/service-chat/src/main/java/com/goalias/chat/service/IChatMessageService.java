@@ -61,4 +61,9 @@ public interface IChatMessageService {
      * 取增量摘要区间：id &gt; afterMsgId 且 id &lt; beforeMsgId，正序
      */
     List<ChatMessage> listBetweenMsgIds(Long sessionId, Long afterMsgId, Long beforeMsgId);
+
+    /**
+     * 取 id &gt; afterMsgId 的全部消息（正序）。afterMsgId 为空或 &lt;=0 时返回会话全部消息。
+     */
+    List<ChatMessage> listAfterMsgId(Long sessionId, Long afterMsgId);
 }

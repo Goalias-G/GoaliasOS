@@ -1,6 +1,5 @@
 package com.goalias.chat.chat.service.impl;
 
-import cn.hutool.core.bean.BeanUtil;
 import com.goalias.chat.chat.factory.ChatServiceFactory;
 import com.goalias.chat.chat.service.IChatService;
 import com.goalias.chat.chat.service.ISessionSummaryService;
@@ -20,9 +19,9 @@ import com.goalias.common.redis.constant.CacheNames;
 import com.goalias.common.redis.service.RedisService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,21 +29,15 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * 会话增量摘要：近窗 10 轮原文 + Redis 滚动摘要
+ * 会话增量摘要：每满 10 轮压缩一次；组 prompt 时原文窗口 = coveredUntil 之后的未压缩消息。
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class SessionSummaryServiceImpl implements ISessionSummaryService {
 
-    /** 近窗保留轮次 */
-    public static final int WINDOW_ROUNDS = 10;
-
-    /** 近窗消息条数上限（一轮约 user+assistant） */
-    public static final int WINDOW_MESSAGE_LIMIT = WINDOW_ROUNDS * 2;
-
-    /** 近窗外再累计满 WINDOW_ROUNDS 才压缩一次 */
-    public static final int COMPACT_OVERFLOW_ROUNDS = WINDOW_ROUNDS;
+    /** 每满多少轮触发一次压缩（第 10 / 20 / 30 … 轮） */
+    public static final int COMPACT_BATCH_ROUNDS = 10;
 
     private static final String FIELD_SUMMARY_TEXT = "summaryText";
     private static final String FIELD_COVERED_UNTIL = "coveredUntilMsgId";
@@ -57,15 +50,6 @@ public class SessionSummaryServiceImpl implements ISessionSummaryService {
     private final IChatModelService chatModelService;
     private final IPromptTemplateService promptTemplateService;
     private final ChatServiceFactory chatServiceFactory;
-
-    @Override
-    public String getSummaryText(Long sessionId) {
-        SessionSummaryVo vo = getSummary(sessionId);
-        if (vo == null || StringUtils.isEmpty(vo.getSummaryText())) {
-            return null;
-        }
-        return vo.getSummaryText();
-    }
 
     @Override
     public SessionSummaryVo getSummary(Long sessionId) {
@@ -114,41 +98,44 @@ public class SessionSummaryServiceImpl implements ISessionSummaryService {
                 ? current.getCoveredRoundCount()
                 : 0;
 
-        // 近窗外至少再满 10 轮才压缩：totalRounds >= covered + 20
-        if (totalRounds < coveredRounds + WINDOW_ROUNDS + COMPACT_OVERFLOW_ROUNDS) {
+        // 每满 10 轮压缩：covered=0 → 第 10 轮；covered=10 → 第 20 轮（增量）
+        if (totalRounds < coveredRounds + COMPACT_BATCH_ROUNDS) {
+            log.debug("会话摘要跳过(未满一批), sessionId={}, totalRounds={}, coveredRounds={}, batch={}",
+                    sessionId, totalRounds, coveredRounds, COMPACT_BATCH_ROUNDS);
             return;
         }
 
         Long lockCount = redisService.incrExpire(lockKey(sessionId), LOCK_TTL_SECONDS);
         if (lockCount == null || lockCount != 1L) {
-            log.debug("会话摘要压缩跳过（锁占用）, sessionId={}", sessionId);
+            log.info("会话摘要压缩跳过（锁占用）, sessionId={}, lockCount={}", sessionId, lockCount);
             return;
         }
 
         try {
-            // 锁内重读，避免并发重复压缩
+            // 锁内重检
             current = getSummary(sessionId);
             coveredRounds = current != null && current.getCoveredRoundCount() != null
                     ? current.getCoveredRoundCount()
                     : 0;
             totalRounds = chatMessageService.countCompletedRounds(sessionId);
-            if (totalRounds < coveredRounds + WINDOW_ROUNDS + COMPACT_OVERFLOW_ROUNDS) {
+            if (totalRounds < coveredRounds + COMPACT_BATCH_ROUNDS) {
+                log.debug("会话摘要跳过(锁内重检未满一批), sessionId={}, totalRounds={}, coveredRounds={}",
+                        sessionId, totalRounds, coveredRounds);
                 return;
             }
 
-            List<ChatMessage> window = chatMessageService.listRecentBySessionId(sessionId, WINDOW_MESSAGE_LIMIT);
-            if (window.isEmpty()) {
-                return;
-            }
-            Long windowStartMsgId = window.get(0).getId();
             Long coveredUntil = current != null ? current.getCoveredUntilMsgId() : null;
-            List<ChatMessage> middle = chatMessageService.listBetweenMsgIds(sessionId, coveredUntil, windowStartMsgId);
-            if (middle.isEmpty()) {
+            List<ChatMessage> batch = takeNextCompactBatch(sessionId, coveredUntil);
+            if (batch.isEmpty()) {
+                log.warn("会话摘要跳过(下一批消息为空), sessionId={}, coveredUntil={}", sessionId, coveredUntil);
                 return;
             }
+
+            log.debug("会话摘要开始压缩, sessionId={}, totalRounds={}, coveredRounds={}, batchMsgs={}",
+                    sessionId, totalRounds, coveredRounds, batch.size());
 
             String oldSummary = current != null ? current.getSummaryText() : "";
-            String transcript = middle.stream()
+            String transcript = batch.stream()
                     .map(msg -> msg.getRole() + ": " + Objects.toString(msg.getContent(), ""))
                     .collect(Collectors.joining("\n"));
 
@@ -160,22 +147,49 @@ public class SessionSummaryServiceImpl implements ISessionSummaryService {
                 return;
             }
 
-            Long lastMiddleId = middle.get(middle.size() - 1).getId();
+            Long lastBatchId = batch.get(batch.size() - 1).getId();
             long version = current != null && current.getVersion() != null ? current.getVersion() + 1 : 1L;
-            int nextCoveredRounds = coveredRounds + COMPACT_OVERFLOW_ROUNDS;
+            int nextCoveredRounds = coveredRounds + COMPACT_BATCH_ROUNDS;
 
             Map<String, Object> payload = new HashMap<>(4);
             payload.put(FIELD_SUMMARY_TEXT, newSummary.trim());
-            payload.put(FIELD_COVERED_UNTIL, lastMiddleId);
+            payload.put(FIELD_COVERED_UNTIL, lastBatchId);
             payload.put(FIELD_COVERED_ROUNDS, nextCoveredRounds);
             payload.put(FIELD_VERSION, version);
             redisService.hmSet(summaryKey(sessionId), payload);
 
-            log.info("会话摘要已更新, sessionId={}, coveredRounds={}, untilMsgId={}",
-                    sessionId, nextCoveredRounds, lastMiddleId);
+            log.info("会话摘要已更新, sessionId={}, coveredRounds={}, untilMsgId={}, batchMsgs={}",
+                    sessionId, nextCoveredRounds, lastBatchId, batch.size());
         } finally {
             redisService.del(lockKey(sessionId));
         }
+    }
+
+    /**
+     * 从 coveredUntil 之后按时间正序取下一批待压缩消息（恰好 COMPACT_BATCH_ROUNDS 个 assistant）。
+     */
+    private List<ChatMessage> takeNextCompactBatch(Long sessionId, Long coveredUntil) {
+        List<ChatMessage> after = chatMessageService.listAfterMsgId(sessionId, coveredUntil);
+        if (after.isEmpty()) {
+            return List.of();
+        }
+        List<ChatMessage> batch = new ArrayList<>();
+        int assistants = 0;
+        for (ChatMessage message : after) {
+            batch.add(message);
+            if ("assistant".equalsIgnoreCase(message.getRole())) {
+                assistants++;
+                if (assistants >= COMPACT_BATCH_ROUNDS) {
+                    break;
+                }
+            }
+        }
+        if (assistants < COMPACT_BATCH_ROUNDS) {
+            log.warn("会话摘要下一批不足 {} 轮 assistant, sessionId={}, got={}",
+                    COMPACT_BATCH_ROUNDS, sessionId, assistants);
+            return List.of();
+        }
+        return batch;
     }
 
     private String invokeSummaryModel(String oldSummary, String transcript) {

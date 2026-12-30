@@ -15,6 +15,7 @@ import com.goalias.chat.domain.ChatMessage;
 import com.goalias.chat.domain.ChatModel;
 import com.goalias.chat.domain.PromptTemplate;
 import com.goalias.chat.domain.bo.ChatSessionBo;
+import com.goalias.chat.domain.vo.SessionSummaryVo;
 import com.goalias.chat.enums.PromptTemplateEnum;
 import com.goalias.chat.service.IChatMessageService;
 import com.goalias.chat.service.IChatModelService;
@@ -38,11 +39,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -226,7 +223,11 @@ public class SseServiceImpl implements ISseService {
      * 用户消息落库后：从 DB 近窗 + Redis 摘要重组发给模型的 messages
      */
     private void buildChatMessageList(ChatRequest chatRequest) {
-        List<Message> messages = loadRecentWindowMessages(chatRequest.getSessionId());
+        SessionSummaryVo summary = Optional.ofNullable(sessionSummaryService.getSummary(chatRequest.getSessionId()))
+                .orElse(new SessionSummaryVo());
+
+        Long coveredUntil = summary.getCoveredUntilMsgId();
+        List<Message> messages = loadRecentWindowMessages(chatRequest.getSessionId(), coveredUntil);
         chatRequest.setMessages(messages);
 
         // 处理知识库 / 场景系统提示词（可能增强末条用户消息）
@@ -247,7 +248,7 @@ public class SseServiceImpl implements ISseService {
         chatRequest.setSysPrompt(sysPrompt);
 
         // 会话记忆作为独立 system 消息，不并入场景模板
-        String summaryText = sessionSummaryService.getSummaryText(chatRequest.getSessionId());
+        String summaryText = summary.getSummaryText();
         if (StringUtils.isNotEmpty(summaryText)) {
             messages.add(1, Message.builder()
                     .content("【会话记忆】\n" + summaryText)
@@ -260,11 +261,12 @@ public class SseServiceImpl implements ISseService {
     }
 
     /**
-     * 加载近 10 轮原文窗口（最多 20 条），去掉开头孤立 assistant
+     * 动态原文窗口：只加载摘要尚未覆盖的消息（id &gt; coveredUntilMsgId）。
+     * <p>
+     * 例：已压缩 10 轮后的第 12 轮 → 摘要(1~10) + 原文(11~12)；未压缩前 → 全部原文。
      */
-    private List<Message> loadRecentWindowMessages(Long sessionId) {
-        List<ChatMessage> recent = chatMessageService.listRecentBySessionId(
-                sessionId, SessionSummaryServiceImpl.WINDOW_MESSAGE_LIMIT);
+    private List<Message> loadRecentWindowMessages(Long sessionId, Long coveredUntil) {
+        List<ChatMessage> recent = chatMessageService.listAfterMsgId(sessionId, coveredUntil);
         List<Message> messages = new ArrayList<>(recent.size());
         for (ChatMessage dbMessage : recent) {
             messages.add(Message.builder()
